@@ -649,13 +649,11 @@ class _GradientBar extends StatelessWidget {
     required this.t,
     required this.colors,
     required this.onChanged,
-    this.height = 24,
   });
 
   final double t;
   final List<Color> colors;
   final ValueChanged<double> onChanged;
-  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -672,14 +670,14 @@ class _GradientBar extends StatelessWidget {
           onPanUpdate: (d) => update(d.localPosition),
           child: SizedBox(
             width: width,
-            height: height,
+            height: 24,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(height / 2),
+                      borderRadius: BorderRadius.circular(12),
                       gradient: LinearGradient(colors: colors),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.12),
@@ -693,7 +691,7 @@ class _GradientBar extends StatelessWidget {
                   child: IgnorePointer(
                     child: Container(
                       width: 8,
-                      height: height + 6,
+                      height: 30,
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(4),
@@ -768,7 +766,6 @@ class _SwatchBox extends StatelessWidget {
     required this.onTap,
     this.height = 34,
     this.width,
-    this.radius = 10,
     this.selected = false,
   });
 
@@ -776,7 +773,6 @@ class _SwatchBox extends StatelessWidget {
   final VoidCallback onTap;
   final double height;
   final double? width;
-  final double radius;
   final bool selected;
 
   @override
@@ -787,7 +783,7 @@ class _SwatchBox extends StatelessWidget {
       child: Material(
         color: const Color(0xFF1A1A22),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(radius),
+          borderRadius: BorderRadius.circular(10),
           side: BorderSide(
             color: selected ? Colors.white : Colors.white.withValues(alpha: 0.14),
             width: selected ? 2 : 1,

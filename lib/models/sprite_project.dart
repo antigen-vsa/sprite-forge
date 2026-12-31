@@ -124,7 +124,7 @@ class SpriteProject {
     final micros = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
     final seq = (_seq++).toRadixString(36);
     final extra = _random.nextInt(46656).toRadixString(36).padLeft(3, '0');
-    return '$prefix${micros}${seq}${extra}';
+    return '$prefix$micros$seq$extra';
   }
 
   static String celKey(String layerId, String frameId) =>
