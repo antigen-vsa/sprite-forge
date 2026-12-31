@@ -1,4 +1,4 @@
-# 🤝 Contributing to {{APP_NAME}}
+# 🤝 Contributing to Sprite Forge
 
 Thanks for wanting to help! Short and sweet rules so everything stays clean.
 

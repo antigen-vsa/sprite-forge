@@ -1,4 +1,4 @@
-# 🏗️ Architecture — {{APP_NAME}}
+# 🏗️ Architecture — Sprite Forge
 
 ## Goals
 
@@ -10,7 +10,7 @@
 ## Module layout
 
 ```text
-{{APP_NAME}}/
+Sprite Forge/
 ├── app/                  # entry point, navigation, DI
 ├── core/                 # design system, theme, shared utilities
 ├── feature/              # one folder per feature

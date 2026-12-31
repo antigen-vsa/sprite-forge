@@ -1,4 +1,4 @@
-# ⚡ Performance — {{APP_NAME}}
+# ⚡ Performance — Sprite Forge
 
 > **APK size is not a goal.** Fluidity, frame time and stability are. A 60–200 MB app that holds 60 fps beats a 1 MB app that drops to 20 fps.
 

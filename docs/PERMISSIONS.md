@@ -1,4 +1,4 @@
-# 🔐 Permissions — {{APP_NAME}}
+# 🔐 Permissions — Sprite Forge
 
 This file lists every Android permission the app can request, why it is needed and when the user is asked. It is part of the app's transparency promise: no hidden permissions, no background data collection.
 

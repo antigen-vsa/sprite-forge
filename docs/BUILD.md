@@ -1,4 +1,4 @@
-# 🛠️ Building — {{APP_NAME}}
+# 🛠️ Building — Sprite Forge
 
 ## Remote build (recommended)
 

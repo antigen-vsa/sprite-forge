@@ -1,8 +1,8 @@
-# 🛡️ Privacy Policy — {{APP_NAME}}
+# 🛡️ Privacy Policy — Sprite Forge
 
-_Last updated: {{DATE}}_
+_Last updated: 2026-12-31_
 
-{{APP_NAME}} is built offline-first. This policy describes what the app does with your data in plain language.
+Sprite Forge is built offline-first. This policy describes what the app does with your data in plain language.
 
 ## What we collect
 

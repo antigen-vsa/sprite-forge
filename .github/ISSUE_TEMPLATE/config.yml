@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: 🔒 Report a security vulnerability
-    url: https://github.com/{{OWNER}}/{{REPO}}/security/advisories/new
+    url: https://github.com/antigen-vsa/sprite-forge/security/advisories/new
     about: Please report security problems privately, never in a public issue.
   - name: 💬 Questions and discussions
-    url: https://github.com/{{OWNER}}/{{REPO}}/discussions
+    url: https://github.com/antigen-vsa/sprite-forge/discussions
     about: Ask questions or share ideas here.

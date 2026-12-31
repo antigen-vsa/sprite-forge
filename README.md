@@ -1,19 +1,19 @@
-# {{APP_NAME}}
+# Sprite Forge
 
-{{ONE_LINE_TAGLINE}}
+Pixel-perfect sprite and pixel art studio with layers, frames and a full-hex color picker.
 
 ![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
-![CI](https://github.com/{{OWNER}}/{{REPO}}/actions/workflows/ci.yml/badge.svg)
-![Release](https://img.shields.io/github/v/release/{{OWNER}}/{{REPO}}?color=orange)
+![CI](https://github.com/antigen-vsa/sprite-forge/actions/workflows/ci.yml/badge.svg)
+![Release](https://img.shields.io/github/v/release/antigen-vsa/sprite-forge?color=orange)
 
 <!-- badges:start -->
-![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white) ![Flutter](https://img.shields.io/badge/Flutter-02569B?logo=flutter&logoColor=white) ![Godot](https://img.shields.io/badge/Godot-478CBF?logo=godotengine&logoColor=white)
+![Flutter](https://img.shields.io/badge/Flutter-02569B?logo=flutter&logoColor=white)
 <!-- badges:end -->
 
 ## 📖 About
 
-{{DESCRIPTION}}
+A modern AMOLED pixel art editor for Android: layered PNG canvases, animation frames, spritesheet export, a complete hex color picker, project organizer, gallery saving and native sharing. Built offline-first with Flutter.
 
 **Why it exists:** {{THE_PROBLEM_IT_SOLVES}}
 
@@ -33,7 +33,7 @@
 
 ## 🔐 Permissions
 
-{{APP_NAME}} asks only for what each feature needs. Nothing is collected unless you turn it on.
+Sprite Forge asks only for what each feature needs. Nothing is collected unless you turn it on.
 
 | Permission | Required | Why it is needed |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ Full list and justification: [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md).
 
 ## 📦 Download
 
-Grab the latest APK from the [Releases](https://github.com/{{OWNER}}/{{REPO}}/releases) page.
+Grab the latest APK from the [Releases](https://github.com/antigen-vsa/sprite-forge/releases) page.
 Every release is signed and built from a tagged commit by CI.
 
 ## 🛠️ Building
@@ -93,4 +93,4 @@ Found a vulnerability? **Do not open a public issue.** See [`SECURITY.md`](SECUR
 
 ## 📄 License
 
-[MIT](LICENSE) © {{OWNER}}
+[MIT](LICENSE) © antigen-vsa
