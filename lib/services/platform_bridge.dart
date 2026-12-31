@@ -1,29 +1,42 @@
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
 
-import '../models/sprite_project.dart';
-import 'platform_bridge.dart';
+import 'package:flutter/services.dart';
 
+class GallerySaveException implements Exception {
+  GallerySaveException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Thin bridge to the Android host activity (gallery saving via MediaStore).
 class PlatformBridge {
-  static const MethodChannel _channel = MethodChannel('io.github.antigenvsa.sprite_forge/native');
+  static const MethodChannel _channel =
+      MethodChannel('io.github.antigenvsa.sprite_forge/native');
 
-  /// Saves [bytes] as an image named [fileName] (PNG by default).
+  /// Saves [bytes] as an image in `Pictures/SpriteForge`.
   ///
-  // @return the URI of the saved file or null if saving failed.
-  static Future<String?> saveToGallery({
-    required Uint8List bytes,
-    required String fileName,
-    {String mimeType = 'image/png'},
+  /// Returns the created content URI, or `null` when the host has no gallery
+  /// bridge (web preview, widget tests).
+  static Future<String?> saveToGallery(
+    Uint8List bytes,
+    String name, {
+    String mimeType = 'image/png',
   }) async {
-    final result = await _channel.invokeMethod<String>(
-        'saveToGallery',
-        {'bytes': bytes, 'name': fileName, 'mimeType': mimeType},
+    try {
+      return await _channel.invokeMethod<String>('saveToGallery', <String, Object>{
+        'bytes': bytes,
+        'name': name,
+        'mimeType': mimeType,
+      });
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (error) {
+      throw GallerySaveException(
+        error.message ?? 'Could not save the image to the gallery.',
       );
-    return result;
-  }
-
-  static Future<void> disposeNativeChannel() {
-    _channel.dispose();
+    }
   }
 }

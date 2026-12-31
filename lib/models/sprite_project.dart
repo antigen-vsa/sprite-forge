@@ -35,7 +35,7 @@ class SpriteLayer {
         name: (json['name'] as String?) ?? 'Layer',
         visible: (json['visible'] as bool?) ?? true,
         locked: (json['locked'] as bool?) ?? false,
-        opacity: ((json['opacity'] as num?) ?? 1.0).toDouble().clamp(0.0, 1.0),
+        opacity: ((json['opacity'] as num?) ?? 1.0).toDouble().clamp(0.0, 1.0).toDouble(),
         blend: BlendTypeInfo.parse(json['blend'] as String?),
       );
 
@@ -153,7 +153,7 @@ class SpriteProject {
   Uint8List compositeFrame(int frameIndex) {
     final dst = Uint8List(celBytes);
     if (frameIds.isEmpty) return dst;
-    final fid = frameIds[frameIndex.clamp(0, frameIds.length - 1)];
+    final fid = frameIds[frameIndex.clamp(0, frameIds.length - 1).toInt()];
     for (final layer in layers) {
       if (!layer.visible || layer.opacity <= 0) continue;
       final src = cels[celKey(layer.id, fid)];
@@ -176,8 +176,8 @@ class SpriteProject {
     return SpriteProject(
       id: newId('p'),
       name: name,
-      width: width.clamp(minCanvas, maxCanvas),
-      height: height.clamp(minCanvas, maxCanvas),
+      width: width.clamp(minCanvas, maxCanvas).toInt(),
+      height: height.clamp(minCanvas, maxCanvas).toInt(),
       layers: [layer],
       frameIds: [frameId],
       cels: {celKey(layer.id, frameId): Uint8List(width * height * 4)},
@@ -284,7 +284,7 @@ class SpriteProject {
         palette: palette,
         category: (json['category'] as String?) ?? 'other',
         favorite: (json['favorite'] as bool?) ?? false,
-        fps: ((json['fps'] as num?) ?? 8).toInt().clamp(1, 24),
+        fps: ((json['fps'] as num?) ?? 8).toInt().clamp(1, 24).toInt(),
         createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? '') ??
             DateTime.now(),
         updatedAt: DateTime.tryParse((json['updatedAt'] as String?) ?? '') ??

@@ -1,158 +1,185 @@
 import 'dart:async';
 import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
 
 import '../engine/exporter.dart';
 import '../models/sprite_project.dart';
+import 'storage.dart';
 
+/// Owns the sprite library: loading, metadata edits and debounced saving.
 class LibraryController extends ChangeNotifier {
-  final ProjectStorage storage;
-  final Map<String, SpriteProject> _projects = {};
-  final Map<String, Uint8List?> _thumbs = {};
+  LibraryController({ProjectStorage? storage})
+      : _storage = storage ?? createProjectStorage();
 
+  final ProjectStorage _storage;
+  final Map<String, SpriteProject> _projects = <String, SpriteProject>{};
+  final Map<String, Uint8List?> _thumbs = <String, Uint8List?>{};
+  final Map<String, Timer> _timers = <String, Timer>{};
+  final Map<String, Future<void>> _queues = <String, Future<void>>{};
+  final Set<String> _pending = <String>{};
   bool _loading = true;
-  Timer? _saveTimer;
-  List<Uint8List?> _pendingSaves = [];
+  bool _loadStarted = false;
   bool _disposed = false;
 
-  LibraryController({ProjectStorage? storage}) : storage = storage ?? ProjectStorageFactory.create();
+  bool get loading => _loading;
 
-  List<SpriteProject> get projects => _projects.values.toList(growable: false);
+  /// Newest first.
+  List<SpriteProject> get projects {
+    final list = _projects.values.toList(growable: false);
+    list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return list;
+  }
+
   SpriteProject? projectById(String id) => _projects[id];
+
   Uint8List? thumbById(String id) => _thumbs[id];
 
   Future<void> load() async {
+    if (_loadStarted) return;
+    _loadStarted = true;
     try {
-      await storage.init();
-      final loaded = await storage.loadAll();
+      await _storage.init();
+      final loaded = await _storage.loadAll();
       _projects.clear();
       _thumbs.clear();
       for (final item in loaded) {
-        if (item == null) continue;
         _projects[item.project.id] = item.project;
-        if (item.thumb != null) _thumbs[item.project.id] = item.thumb!;
+        _thumbs[item.project.id] = item.thumb;
       }
     } catch (_) {}
+    if (_disposed) return;
     _loading = false;
     notifyListeners();
   }
 
-  Future<void> save(SpriteProject project, Uint8List thumbPng) async {
-    if (_disposed || project == null || thumbPng == null) return;
-    _enqueueWrite(project, thumbPng);
+  SpriteProject createProject({
+    required String name,
+    required int width,
+    required int height,
+    String category = 'other',
+    List<int> palette = const <int>[],
+  }) {
+    final clean = name.trim();
+    final project = SpriteProject.create(
+      name: clean.isEmpty ? 'Untitled' : clean,
+      width: width,
+      height: height,
+      category: category,
+      palette: palette,
+    );
+    _projects[project.id] = project;
+    _thumbs[project.id] = null;
+    notifyListeners();
+    markDirty(project, immediate: true);
+    return project;
+  }
+
+  void rename(String id, String name) {
+    final project = _projects[id];
+    final clean = name.trim();
+    if (project == null || clean.isEmpty || clean == project.name) return;
+    project.name = clean;
+    notifyListeners();
+    markDirty(project, immediate: true);
+  }
+
+  void setCategory(String id, String category) {
+    final project = _projects[id];
+    if (project == null || project.category == category) return;
+    project.category = category;
+    notifyListeners();
+    markDirty(project, immediate: true);
+  }
+
+  void toggleFavorite(String id) {
+    final project = _projects[id];
+    if (project == null) return;
+    project.favorite = !project.favorite;
+    notifyListeners();
+    markDirty(project, immediate: true);
+  }
+
+  SpriteProject? duplicate(String id) {
+    final source = _projects[id];
+    if (source == null) return null;
+    final copy = source.duplicate(newName: '${source.name} copy');
+    _projects[copy.id] = copy;
+    _thumbs[copy.id] = _thumbs[id];
+    notifyListeners();
+    markDirty(copy, immediate: true);
+    return copy;
   }
 
   Future<void> delete(String id) async {
+    _timers.remove(id)?.cancel();
+    _pending.remove(id);
     _projects.remove(id);
     _thumbs.remove(id);
-    notifyListeners();
-    try { await storage.delete(id); } catch (_) {}
-  }
-
-  /// Schedules a background save of [project]. If `immediate` is true the
-  /// queue is flushed right away.
-  Future<void> scheduleSave(SpriteProject project, {bool immediate = false}) async {
-    project.updatedAt = DateTime.now();
-    _pendingSaves.add(project.id);
-    _saveTimer?.cancel();
-    if (immediate) {
-      _flushPending();
-    } else {
-      _saveTimer = Timer(const Duration(milliseconds: 650), _flushPending);
-    }
-  }
-
-  void _enqueueWrite(String id, Uint8List thumbPng) async {
-    final queues = <String, Future<void>>{};
-    // Simple single-queue per project:
-    if (!queues.containsKey(id)) queues[id] = Future<void>();
-    final q = queues[id] as Future<void>;
-    await q.future().then((_) => saveToGallery(project, thumbPng));
-  }
-
-  Future<void> _flushPending() async {
-    for (final id in _pendingSaves) {
-      final project = _projects[id];
-      if (project == null) continue;
-      final thumbPng = project.thumbPng;
-      if (thumbPng == null) {
-        // placeholder: encode frame0 PNG via exporter when available
-        final img = img.Image.fromBytes(
-          width: project.width,
-          height: project.height,
-          bytes: project.newCel('l__f').buffer,
-          bytesOffset: 0,
-          numChannels: 4,
-          order: img.ChannelOrder.rgba,
-        );
-        final png = img.encodePng(img);
-        _thumbs[id] = png;
-      }
-      final thumbFile = File('${id}.png');
-      await thumbFile.writeAsBytes(thumbPng, flush: false);
-      await storage.save(project, thumbPng);
-    }
-    _pendingSaves.clear();
-    _saveTimer?.cancel();
-    notifyListeners();
-  }
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  Future<List<LoadedProject>> loadAll() async {
-    final result = <LoadedProject>[];
+    if (!_disposed) notifyListeners();
     try {
-      final rootDir = await getApplicationDocumentsDirectory();
-      if (rootDir != null) {
-        final dir = Directory(rootDir!.path.join('projects'));
-        final celsMap = <String, Uint8List>{};
-        for (final entity in rootDir.list()) {
-          if (entity is! Directory) continue;
-          final jsonFile = File(entity.path.join('project.json'));
-          if (!await jsonFile.exists()) continue;
-          final data = await jsonFile.readAsString();
-          final map = jsonDecode(data) as Map<String, dynamic>;
-          final id = map['id'] as String;
-          final celsMap = <String, Uint8List>{};
-          for (final raw in (map['layers'] as List? ?? [])) {
-            final layer = SpriteLayer.fromJson(Map<String, dynamic>.from(raw as Map));
-            final srcKey = '${layer.id}__$id';
-            final srcCel = celsMap.put(srcKey, Uint8List(width * height * 4)); // placeholder
-          }
-          result.addAll(_buildFromMap(map));
-        }
-      }
+      await _storage.delete(id);
     } catch (_) {}
-    return result;
   }
 
-  static int? parsePaletteColor(String raw) {
-    var s = raw.trim().replaceFirst('#', '');
-    if (s.startsWith('0X')) s = s.substring(2);
-    if (s.isEmpty || !RegExp(r'^[0-9a-fA-F]+$').hasMatch(s)) return null;
-    switch (s.length) {
-      case 3:
-        s = expand(s);
-        break;
-      case 4:
-        s = expand(s);
-        break;
-      case 6:
-        return 0xFF000000 | int.parse(s, radix: 16);
-      default:
-        return null;
+  /// Queues a background save. [immediate] flushes right away (metadata edits
+  /// and leaving the editor); otherwise the write is debounced by 700 ms.
+  void markDirty(SpriteProject project, {bool immediate = false}) {
+    if (_disposed) return;
+    project.updatedAt = DateTime.now();
+    _pending.add(project.id);
+    _timers.remove(project.id)?.cancel();
+    if (immediate) {
+      _flush(project.id);
+    } else {
+      _timers[project.id] = Timer(
+        const Duration(milliseconds: 700),
+        () => _flush(project.id),
+      );
     }
   }
 
-  static String expand(String hex) {
-    final out = StringBuffer();
-    for (final ch in hex.split('')) {
-      out.write(ch);
-      out.write(ch);
+  void _flush(String id) {
+    _timers.remove(id)?.cancel();
+    if (!_pending.remove(id)) return;
+    final previous = _queues[id] ?? Future<void>.value();
+    final next = previous.catchError((Object _) {}).then((_) async {
+      final project = _projects[id];
+      if (project == null) return;
+      try {
+        final thumb = Exporter.thumbnailPng(project);
+        _thumbs[id] = thumb;
+        await _storage.save(project, thumb);
+      } catch (_) {}
+    });
+    _queues[id] = next;
+    next.whenComplete(() {
+      if (identical(_queues[id], next)) _queues.remove(id);
+    });
+    next.then((_) {
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  Future<void> flushAll() async {
+    for (final id in _timers.keys.toList(growable: false)) {
+      _flush(id);
     }
-    return out.toString();
+    final queues = _queues.values.toList(growable: false);
+    for (final queue in queues) {
+      try {
+        await queue;
+      } catch (_) {}
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final timer in _timers.values) {
+      timer.cancel();
+    }
+    _timers.clear();
+    super.dispose();
   }
 }

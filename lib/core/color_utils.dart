@@ -81,18 +81,18 @@ List<Color> shadesFor(Color color) {
   final hsv = HSVColor.fromColor(color);
   final v = hsv.value;
   final s = hsv.saturation;
-  Color withValue(double target) => hsv.withValue(target.clamp(0.0, 1.0)).toColor();
+  Color withValue(double target) => hsv.withValue(target.clamp(0.0, 1.0).toDouble()).toColor();
   return [
     withValue(v * 0.5),
     withValue(v * 0.75),
     color,
     hsv
-        .withValue((v + (1 - v) * 0.28).clamp(0.0, 1.0))
-        .withSaturation((s * 0.82).clamp(0.0, 1.0))
+        .withValue((v + (1 - v) * 0.28).clamp(0.0, 1.0).toDouble())
+        .withSaturation((s * 0.82).clamp(0.0, 1.0).toDouble())
         .toColor(),
     hsv
-        .withValue((v + (1 - v) * 0.55).clamp(0.0, 1.0))
-        .withSaturation((s * 0.6).clamp(0.0, 1.0))
+        .withValue((v + (1 - v) * 0.55).clamp(0.0, 1.0).toDouble())
+        .withSaturation((s * 0.6).clamp(0.0, 1.0).toDouble())
         .toColor(),
   ];
 }
