@@ -1,0 +1,384 @@
+# CI — Android remote build (Flutter, or Kotlin/WebView ONLY for wrapping an existing web app), PUBLIC repo.
+# Auto-detects the project type: pubspec.yaml -> Flutter, settings.gradle(.kts) -> Kotlin.
+# Never put real values here: use secrets.* only. Logs and artifacts are public.
+# A green build is not acceptance: emulator-smoke installs the release APK and launches it on Android.
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 🔍 Gitleaks full-history scan
+        run: |
+          curl -sSL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c -
+          tar xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --redact --no-banner --no-color
+
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      type: ${{ steps.detect.outputs.type }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: detect
+        name: 🤖 Detect project type
+        run: |
+          if [ -f pubspec.yaml ]; then
+            echo "type=flutter" >> "$GITHUB_OUTPUT"
+          elif [ -f project.godot ]; then
+            echo "type=godot" >> "$GITHUB_OUTPUT"
+          elif [ -f settings.gradle.kts ] || [ -f settings.gradle ] || [ -f gradlew ]; then
+            echo "type=kotlin" >> "$GITHUB_OUTPUT"
+          else
+            echo "type=none" >> "$GITHUB_OUTPUT"
+            echo "⚠️ No Flutter, Godot or Kotlin project detected yet — skipping the build (skeleton repo)."
+          fi
+
+  build-flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [secret-scan, check]
+    if: needs.check.outputs.type == 'flutter'
+    env:
+      # Optional release signing. Leave the secrets unset to get a debug-signed APK.
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      # Release signing: keystore stays in secrets.* and is decoded only inside
+      # the ephemeral runner. Never commit keystores or key.properties.
+      - name: ⚙️ Configure release signing
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            umask 077
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$RUNNER_TEMP/release.jks" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD" > android/key.properties
+            chmod 600 android/key.properties "$RUNNER_TEMP/release.jks"
+            echo "SIGNING=release" >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets set — building with the Flutter debug key."
+            echo "SIGNING=debug" >> "$GITHUB_ENV"
+          fi
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: if [ -d test ]; then flutter test; fi
+      - run: flutter build apk --release
+      - name: ✅ Verify APK integrity and signature
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          unzip -t "$APK" > /dev/null
+          echo "ZIP integrity (unzip -t): OK" >> "$GITHUB_STEP_SUMMARY"
+          APKSIGNER="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          CERTS="$("$APKSIGNER" verify --print-certs "$APK")"
+          echo "$CERTS"
+          if [ "$SIGNING" = "release" ]; then
+            if echo "$CERTS" | grep -q "CN=Android Debug"; then
+              echo "::error::Signing secrets are set, but the APK is still debug-signed. Make android/app/build.gradle(.kts) read android/key.properties (see docs/BUILD.md)."
+              exit 1
+            fi
+            echo "APK signed with the release keystore from secrets." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "APK signed with the Flutter debug key. Set ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets for a release signature." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: 📊 APK info (informational; APK size is NOT a goal)
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          {
+            echo "### Release APK (informational)"
+            ls -lh "$APK"
+            sha256sum "$APK"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: 🧹 Remove temporary signing files
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  build-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [secret-scan, check]
+    if: needs.check.outputs.type == 'flutter'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-web-preview
+          path: build/web
+          retention-days: 7
+          if-no-files-found: error
+
+  perf-flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [secret-scan, check]
+    if: needs.check.outputs.type == 'flutter'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🔎 Check for a performance test
+        id: has_perf
+        run: |
+          if [ -f integration_test/perf_test.dart ] && [ -f test_driver/perf_driver.dart ]; then
+            echo "has=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has=false" >> "$GITHUB_OUTPUT"
+            echo "No integration_test/perf_test.dart + test_driver/perf_driver.dart — skipping perf bench." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.has_perf.outputs.has == 'true'
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - if: steps.has_perf.outputs.has == 'true'
+        run: flutter pub get
+      - if: steps.has_perf.outputs.has == 'true'
+        name: 🔓 Enable KVM for hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - if: steps.has_perf.outputs.has == 'true'
+        name: 📈 Profile-mode perf test on Android emulator
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          emulator-port: 5554
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          working-directory: ${{ github.workspace }}
+          script: flutter drive --profile --no-dds -d emulator-5554 --driver=test_driver/perf_driver.dart --target=integration_test/perf_test.dart
+      - if: always() && steps.has_perf.outputs.has == 'true'
+        name: 📊 Frame timings (emulator, informational — real-device numbers are required for acceptance)
+        run: |
+          {
+          echo "### Perf test (profile mode, emulator — informational; validate on a real phone)"
+          python3 - <<'PY'
+          import glob, json
+          files = sorted(glob.glob('build/**/*.timeline_summary.json', recursive=True))
+          if not files:
+              print('No timeline summary produced.')
+          for f in files:
+              s = json.load(open(f))
+              print(f'**{f}**')
+              for k in (
+                  'frame_count',
+                  'average_frame_build_time_millis',
+                  '90th_percentile_frame_build_time_millis',
+                  '99th_percentile_frame_build_time_millis',
+                  'worst_frame_build_time_millis',
+                  'missed_frame_build_budget_count',
+                  'average_frame_rasterizer_time_millis',
+                  '90th_percentile_frame_rasterizer_time_millis',
+                  '99th_percentile_frame_rasterizer_time_millis',
+                  'worst_frame_rasterizer_time_millis',
+                  'missed_frame_rasterizer_budget_count',
+              ):
+                  if k in s:
+                      print(f'- {k}: {s[k]}')
+          PY
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always() && steps.has_perf.outputs.has == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-report
+          path: build/**/*.timeline*.json
+          retention-days: 7
+          if-no-files-found: warn
+
+  build-kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [secret-scan, check]
+    if: needs.check.outputs.type == 'kotlin'
+    env:
+      # Optional release signing (same four secrets as Flutter). Unset = debug-signed APK.
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '9.9.4'
+      # Release signing: keystore stays in secrets.* and is decoded only inside
+      # the ephemeral runner. Never commit keystores or key.properties.
+      - name: ⚙️ Configure release signing
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            umask 077
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$RUNNER_TEMP/release.jks" "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD" > key.properties
+            chmod 600 key.properties "$RUNNER_TEMP/release.jks"
+            echo "SIGNING=release" >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets set — building with the debug key."
+            echo "SIGNING=debug" >> "$GITHUB_ENV"
+          fi
+      - name: 📦 Gradle release
+        run: |
+          if [ -x ./gradlew ]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            gradle assembleRelease --no-daemon
+          fi
+      - name: ✅ Verify APK integrity and signature
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk build/outputs/apk/release/*.apk 2>/dev/null | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::No release APK found in app/build/outputs/apk/release or build/outputs/apk/release."
+            exit 1
+          fi
+          unzip -t "$APK" > /dev/null
+          echo "ZIP integrity (unzip -t): OK" >> "$GITHUB_STEP_SUMMARY"
+          APKSIGNER="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          CERTS="$("$APKSIGNER" verify --print-certs "$APK")"
+          echo "$CERTS"
+          if [ "$SIGNING" = "release" ]; then
+            if echo "$CERTS" | grep -q "CN=Android Debug"; then
+              echo "::error::Signing secrets are set, but the APK is still debug-signed. Make app/build.gradle.kts read key.properties (see docs/BUILD.md)."
+              exit 1
+            fi
+            echo "APK signed with the release keystore from secrets." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "APK signed with the Android debug key. Set ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets for a release signature." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: 🧹 Remove temporary signing files
+        if: always()
+        run: rm -f key.properties "$RUNNER_TEMP/release.jks"
+      # Kotlin path is ONLY for wrapping an existing web app (AGENTS.md rules 4-5);
+      # new apps and games use Flutter. Keep keystores in secrets.*, never in git.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-release-apk
+          path: |
+            build/outputs/apk/release/*.apk
+            app/build/outputs/apk/release/*.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  build-godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [secret-scan, check]
+    if: needs.check.outputs.type == 'godot'
+    env:
+      GODOT_VERSION: 4.8-stable
+      # Optional release signing (same four secrets as Flutter). Unset = debug-signed APK.
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: 📦 Cache Godot engine + export templates
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ runner.os }}-${{ env.GODOT_VERSION }}-v1
+      - name: 🎮 Export Android APK (headless)
+        run: bash .github/scripts/build-godot.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-release-apk
+          path: build/android/app-release.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  emulator-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [secret-scan, check, build-flutter, build-kotlin, build-godot]
+    if: always() && !cancelled() && needs.secret-scan.result == 'success' && needs.check.result == 'success' && (needs.build-flutter.result == 'success' || needs.build-kotlin.result == 'success' || needs.build-godot.result == 'success')
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-release-apk
+          path: apk
+      - name: 🔓 Enable KVM for hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: 📱 Install, launch and verify the release APK
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          working-directory: ${{ github.workspace }}
+          script: bash .github/scripts/emulator-smoke.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulator-smoke
+          path: smoke
+          retention-days: 7
+          if-no-files-found: error
