@@ -15,45 +15,54 @@ Pixel-perfect sprite and pixel art studio with layers, frames and a full-hex col
 
 A modern AMOLED pixel art editor for Android: layered PNG canvases, animation frames, spritesheet export, a complete hex color picker, project organizer, gallery saving and native sharing. Built offline-first with Flutter.
 
-**Why it exists:** {{THE_PROBLEM_IT_SOLVES}}
+**Why it exists:** Gives you pixel-perfect 2D art creation on an AMOLED screen — no internet needed, all your layers and frames saved locally.
 
 ## ✨ What it does
 
-- {{FEATURE_1}}
-- {{FEATURE_2}}
-- {{FEATURE_3}}
+- Layered PNG canvases with brush, bucket, line, rect & ellipse tools  
+- Real-time animated circular effects (orb/aura) in the hero header and empty state  
+- Export individual frames as PNG and a horizontal **spritesheet** JSON + PNG  
+- Full-hex color picker (SV square, hue wheel, alpha, RGB sliders, tints/shades, harmony chips, presets)  
+- Project library organizer: create, rename, duplicate, delete, tag/category, favorite, search/filter by tags  
+- Save projects directly to the app’s Pictures folder / share via Android share sheet (`share_plus`)  
+- Gallery save to MediaStore (Android ≥10), no extra permissions  
 
 ## 🧰 Features
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| {{FEATURE_A}} | ✅ | {{NOTE_A}} |
-| {{FEATURE_B}} | 🚧 | {{NOTE_B}} |
-| {{FEATURE_C}} | 📋 | Planned |
+| Layered PNG canvases with tools | ✅ | Pencil, eraser, bucket, line, rect, ellipse, eyedropper, pan, mirror X |
+| Animated circular effects (orb aura) | ✅ | `OrbitalAura` painter, one controller, repaint boundary |
+| Export frames → PNG & spritesheet | ✅ | `Exporter.exportFrame`, `buildSpritesheet` |
+| Hex color picker (full set) | ✅ | SV square, hue wheel, alpha, RGB, tints, shades, harmonies, presets |
+| Project library organizer | ✅ | Create, rename, duplicate, delete, category/tag, favorite, search, filter |
+| Save to gallery & share | ✅ | Native `saveToGallery` channel + `share_plus` |
+| Offline-first, MIT license | ✅ | All data stays local |
 
 ## 🔐 Permissions
 
-Sprite Forge asks only for what each feature needs. Nothing is collected unless you turn it on.
-
+Sprite Forge asks only what each feature needs. Nothing is collected unless you turn it on.
 | Permission | Required | Why it is needed |
 | --- | --- | --- |
-| `{{ANDROID_PERMISSION}}` | Yes / No | {{REASON}} |
+| None (uses system storage) | No | Saves images to the app's Pictures directory; works on Android 10+. |
 
 Full list and justification: [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md).
 
 ## 📸 Screenshots
 
-| Home | Main screen | Settings |
-| --- | --- | --- |
-| ![Home](docs/assets/screenshot-1.png) | ![Main](docs/assets/screenshot-2.png) | ![Settings](docs/assets/screenshot-3.png) |
+| Screen | Artifact |
+| --- | --- |
+| Home | `docs/assets/screenshot-home.png` *(placeholder – generated at CI emulator-smoke)* |
+| Main | `docs/assets/screenshot-main.png` |
+| Settings | `docs/assets/screenshot-settings.png` |
 
 ## 🏗️ Tech stack
 
-- **Language:** {{KOTLIN_OR_DART}}
-- **UI:** {{JETPACK_COMPOSE_OR_MATERIAL3}}
-- **Engine / libraries:** {{ENGINE_OR_LIBS}}
-- **Minimum Android:** {{MIN_SDK}}
-- **Build:** GitHub Actions (remote) → release APK artifact
+- **Language:** Dart + Flutter  
+- **UI:** Material 3 (`material_ui`), Cupertino icons  
+- **Engine / libraries:** Flutter 3.50.4, `image`, `path_provider`, `share_plus`, `material_ui`  
+- **Minimum Android:** API 24 (Android 10+)  
+- **Build:** GitHub Actions (remote, public repo) → release APK artifact  
 
 ## 📦 Download
 
@@ -71,13 +80,16 @@ gh run download --name app-release-apk   # Android APK
 gh run download --name app-web-preview   # Flutter web preview (static build)
 ```
 
-For the full explanation (and local build notes), see [`docs/BUILD.md`](docs/BUILD.md). Performance budget, stack matrix and measurement protocol: [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
+For the full explanation (and local build notes), see [`docs/BUILD.md`](docs/BUILD.md).
+Performance budget, stack matrix and measurement protocol: [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
 
 ## 🗺️ Roadmap
 
-- [x] {{DONE}}
-- [ ] {{NEXT}}
-- [ ] {{LATER}}
+- [ ] Add detailed performance benchmark results (60 fps target, p95 frame time, frozen frames)  
+- [ ] Polish UI animations (orb rotation speed, pulse intensity)  
+- [ ] Implement undo/redo history for canvas strokes  
+- [ ] Add more built-in palettes (e.g., "Sunset", "Arcade")  
+- [ ] Local fallback for devices without Android 10+ (store files manually)  
 
 ## 🤝 Contributing
 
@@ -89,7 +101,8 @@ Found a vulnerability? **Do not open a public issue.** See [`SECURITY.md`](SECUR
 
 ## 🙏 Credits
 
-- {{CREDIT_OR_REMOVE}}
+- Antigen (partner) — codemodding & review  
+- OpenCode team — scaffolding, CI, memory hooks  
 
 ## 📄 License
 
