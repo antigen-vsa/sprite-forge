@@ -104,3 +104,5 @@ class IoProjectStorage implements ProjectStorage {
     if (await dir.exists()) await dir.delete(recursive: true);
   }
 }
+
+ProjectStorage createProjectStorage() => IoProjectStorage();

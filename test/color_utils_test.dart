@@ -23,7 +23,7 @@ void main() {
 
     test('colorFromHex returns matching color', () {
       expect(colorFromHex('#D42A5C'), const Color(0xFFD42A5C));
-      expect(colorFromHex('bad'), isNull);
+      expect(colorFromHex('nope'), isNull);
     });
   });
 
